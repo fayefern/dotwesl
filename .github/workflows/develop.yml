@@ -1,0 +1,25 @@
+# Integration branch: test on all three OSes, plus MSRV, docs, coverage.
+name: develop
+
+on:
+  push:
+    branches: [develop]
+  pull_request:
+    branches: [develop]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    uses: ./.github/workflows/_checks.yml
+    with:
+      os: '["ubuntu-latest", "macos-latest", "windows-latest"]'
+      msrv: true
+      docs: true
+      coverage: true

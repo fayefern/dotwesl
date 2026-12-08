@@ -1,0 +1,207 @@
+# Reusable check suite. Called by feature.yml, develop.yml, main.yml and release.yml,
+# which choose the jobs they need through the inputs below.
+name: checks
+
+on:
+  workflow_call:
+    inputs:
+      os:
+        description: JSON array of runner OSes for the test job
+        type: string
+        default: '["ubuntu-latest"]'
+      msrv:
+        description: Check that the library crates build on the declared rust-version
+        type: boolean
+        default: false
+      docs:
+        description: Build rustdoc with warnings denied
+        type: boolean
+        default: false
+      coverage:
+        description: Measure coverage with cargo-tarpaulin
+        type: boolean
+        default: false
+      mutants:
+        description: Run cargo-mutants (only the PR diff on pull requests)
+        type: boolean
+        default: false
+      semver:
+        description: Run cargo-semver-checks once the crate is on crates.io
+        type: boolean
+        default: false
+      package:
+        description: Check that all crates package for crates.io
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: short
+  # insta: fail on snapshot mismatch and never write .snap.new files in CI.
+  INSTA_UPDATE: "no"
+  CI: "true"
+
+jobs:
+  fmt:
+    name: rustfmt
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - run: cargo fmt --all --check
+
+  clippy:
+    name: clippy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: rui314/setup-mold@v1
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.os) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - if: runner.os == 'Linux'
+        uses: rui314/setup-mold@v1
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+      - name: nextest (unit, integration, UI, snapshots)
+        run: cargo nextest run --workspace --all-features --profile ci
+      - name: doctests
+        run: cargo test --workspace --all-features --doc
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: junit-${{ matrix.os }}
+          path: target/nextest/ci/junit.xml
+          if-no-files-found: ignore
+
+  msrv:
+    name: msrv
+    if: inputs.msrv
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Read rust-version from Cargo.toml
+        id: msrv
+        run: echo "version=$(grep -m1 '^rust-version' Cargo.toml | cut -d'"' -f2)" >> "$GITHUB_OUTPUT"
+      - run: rustup toolchain install ${{ steps.msrv.outputs.version }} --profile minimal
+      - uses: rui314/setup-mold@v1
+      - uses: Swatinem/rust-cache@v2
+      # Only the library crates: dev-dependencies (trybuild, naga) may need a newer toolchain.
+      - run: cargo +${{ steps.msrv.outputs.version }} check --workspace --lib --all-features
+
+  docs:
+    name: rustdoc
+    if: inputs.docs
+    runs-on: ubuntu-latest
+    env:
+      RUSTDOCFLAGS: -D warnings
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: rui314/setup-mold@v1
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo doc --workspace --all-features --no-deps
+
+  coverage:
+    name: coverage
+    if: inputs.coverage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: rui314/setup-mold@v1
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-tarpaulin
+      - run: cargo tarpaulin --workspace --all-features --out Lcov --out Html --output-dir coverage
+      - uses: actions/upload-artifact@v7
+        with:
+          name: coverage
+          path: coverage/
+
+  mutants:
+    name: mutants
+    if: inputs.mutants
+    runs-on: ubuntu-latest
+    # Advisory until the codebase has real logic (roadmap Stage 10 makes this blocking).
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: rui314/setup-mold@v1
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-mutants,cargo-nextest
+      - name: mutants (PR diff only)
+        if: github.event_name == 'pull_request'
+        run: |
+          git diff "origin/${{ github.base_ref }}...HEAD" > pr.diff
+          cargo mutants --workspace --test-tool nextest --in-diff pr.diff
+      - name: mutants (full)
+        if: github.event_name != 'pull_request'
+        run: cargo mutants --workspace --test-tool nextest
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: mutants
+          path: mutants.out/
+          if-no-files-found: ignore
+
+  semver:
+    name: semver-checks
+    if: inputs.semver
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Is dotwesl published yet?
+        id: published
+        run: |
+          if cargo search dotwesl --limit 1 | grep -q '^dotwesl = '; then
+            echo "yes=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::dotwesl is not on crates.io yet; skipping semver checks"
+          fi
+      - if: steps.published.outputs.yes == 'true'
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-semver-checks
+      - if: steps.published.outputs.yes == 'true'
+        run: cargo semver-checks --workspace
+
+  package:
+    name: package
+    if: inputs.package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: rui314/setup-mold@v1
+      - uses: Swatinem/rust-cache@v2
+      # Packages and builds every crate in dependency order against a local registry overlay.
+      - run: cargo package --workspace
+      - run: cargo publish --workspace --dry-run
