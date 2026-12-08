@@ -1,0 +1,5 @@
+[package]
+publish.workspace = true
+name = "dotwesl_trans"
+version.workspace = true
+edition.workspace = true

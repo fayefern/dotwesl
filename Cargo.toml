@@ -1,0 +1,52 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/dotwesl_macros",
+    "crates/dotwesl_std",
+]
+
+[workspace.package]
+publish = true
+version = "0.1.0"
+edition = "2024"
+
+[workspace.dependencies]
+dotwesl_macros = { path = "crates/dotwesl_macros", version = "0.1.0" }
+dotwesl_std = { path = "crates/dotwesl_std", version = "0.1.0" }
+dotwesl = { path = ".", version = "0.1.0" }
+
+proc-macro2 = "1.0.107"
+quote = "1.0.47"
+syn = { version = "3.0.10", features = ["full"] }
+
+trybuild = "1.0.126"
+
+[profile.dev]
+opt-level = 0
+debug = "line-tables-only"
+incremental = true
+
+[profile.dev.package."*"]
+opt-level = 3
+debug = false
+
+[profile.dev.build-override]
+opt-level = 3
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
+
+[package]
+publish.workspace = true
+name = "dotwesl"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+dotwesl_macros.workspace = true
+
+[dev-dependencies]
+trybuild.workspace = true
