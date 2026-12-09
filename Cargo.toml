@@ -1,6 +1,8 @@
 [workspace]
 resolver = "3"
 members = [
+    "crates/dotwesl_ir",
+    "crates/dotwesl_trans",
     "crates/dotwesl_macros",
     "crates/dotwesl_std",
 ]
@@ -9,17 +11,42 @@ members = [
 publish = true
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.85"
+license = "MIT"
+repository = "https://github.com/fayefern/dotwesl"
+homepage = "https://github.com/fayefern/dotwesl"
+keywords = ["wesl", "wgsl", "shader", "gpu", "transpiler"]
+categories = ["graphics", "rendering", "development-tools::procedural-macro-helpers"]
 
 [workspace.dependencies]
-dotwesl_macros = { path = "crates/dotwesl_macros", version = "0.1.0" }
+# Internal crates (publish order: ir → std → trans → macros → dotwesl)
+dotwesl_ir = { path = "crates/dotwesl_ir", version = "0.1.0" }
 dotwesl_std = { path = "crates/dotwesl_std", version = "0.1.0" }
+dotwesl_trans = { path = "crates/dotwesl_trans", version = "0.1.0" }
+dotwesl_macros = { path = "crates/dotwesl_macros", version = "0.1.0" }
 dotwesl = { path = ".", version = "0.1.0" }
 
 proc-macro2 = "1.0.107"
 quote = "1.0.47"
 syn = { version = "3.0.10", features = ["full"] }
 
+# Test tooling
 trybuild = "1.0.126"
+insta = "1.49.0"
+naga = { version = "31.0.1", features = ["wgsl-in"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unreachable_pub = "warn"
+# `cfg(tarpaulin)` is set by cargo-tarpaulin (used to skip non-instrumentable tests).
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(tarpaulin)"] }
+
+[workspace.lints.clippy]
+# AGENTS.md: return syn::Error with spans instead of panicking.
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
 
 [profile.dev]
 opt-level = 0
@@ -40,13 +67,27 @@ codegen-units = 1
 strip = true
 
 [package]
-publish.workspace = true
 name = "dotwesl"
+description = "Write GPU shaders in a subset of Rust: runs on the CPU, emits WESL for the GPU."
+readme = "README.md"
+publish.workspace = true
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+exclude = [".github/", ".config/", "AGENTS.md", "CLAUDE.md", "benches/"]
 
 [dependencies]
 dotwesl_macros.workspace = true
+dotwesl_std.workspace = true
 
 [dev-dependencies]
 trybuild.workspace = true
+naga.workspace = true
+
+[lints]
+workspace = true
