@@ -8,7 +8,10 @@
 /// process that tarpaulin cannot instrument, so it only adds time (and hits
 /// tarpaulin's test timeout). It still runs in the regular `test` CI job.
 #[test]
-#[cfg_attr(tarpaulin, ignore = "trybuild builds are not instrumented by tarpaulin")]
+#[cfg_attr(
+    tarpaulin,
+    ignore = "trybuild builds are not instrumented by tarpaulin"
+)]
 fn ui() {
     let t = trybuild::TestCases::new();
     t.pass("tests/ui/pass/*.rs");
