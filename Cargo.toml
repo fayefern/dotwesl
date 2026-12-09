@@ -39,6 +39,8 @@ naga = { version = "31.0.1", features = ["wgsl-in"] }
 unsafe_code = "forbid"
 missing_docs = "warn"
 unreachable_pub = "warn"
+# `cfg(tarpaulin)` is set by cargo-tarpaulin (used to skip non-instrumentable tests).
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(tarpaulin)"] }
 
 [workspace.lints.clippy]
 # AGENTS.md: return syn::Error with spans instead of panicking.
